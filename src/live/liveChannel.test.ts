@@ -11,12 +11,15 @@ const REL = 'relationship-0000001';
 /** Stands in for the Worker room: two ready sockets, frames forwarded verbatim. */
 class Room {
   sockets: FakeSocket[] = [];
+  /** A new socket neither opens nor fails. */
+  unreachable = false;
   open(socket: FakeSocket) { this.sockets.push(socket); queueMicrotask(() => socket.onopen?.()); }
   ready(socket: FakeSocket) { return socket.readyEpoch !== undefined && this.sockets.includes(socket); }
   peerOf(socket: FakeSocket) { return this.sockets.find(other => other !== socket && this.ready(other)); }
   handle(socket: FakeSocket, data: string) {
     const frame = JSON.parse(data);
-    if (frame.t === 'ping') return;
+    // The Worker answers a ping itself, without waking the room.
+    if (frame.t === 'ping') { socket.deliver({ t: 'pong' }); return; }
     if (frame.t === 'ready') {
       socket.readyEpoch = frame.e;
       const peer = this.peerOf(socket);
@@ -39,10 +42,13 @@ class FakeSocket {
   onclose?: (event: { code: number; reason: string }) => void;
   readyEpoch?: number;
   sent: string[] = [];
-  constructor(private readonly room: Room, readonly url: string, readonly protocols: string[]) { room.open(this); }
-  send(data: string) { this.sent.push(data); queueMicrotask(() => this.room.handle(this, data)); }
-  deliver(frame: unknown) { queueMicrotask(() => this.onmessage?.({ data: JSON.stringify(frame) })); }
-  close() { this.room.drop(this); }
+  /** The connection is gone, but nothing has told this end: frames go nowhere and none come. */
+  lost = false;
+  closed = false;
+  constructor(private readonly room: Room, readonly url: string, readonly protocols: string[]) { if (!room.unreachable) room.open(this); }
+  send(data: string) { this.sent.push(data); if (!this.lost) queueMicrotask(() => this.room.handle(this, data)); }
+  deliver(frame: unknown) { queueMicrotask(() => { if (!this.lost) this.onmessage?.({ data: JSON.stringify(frame) }); }); }
+  close() { this.closed = true; this.room.drop(this); }
   serverClose(reason: string) { this.room.drop(this); this.onclose?.({ code: 1008, reason }); }
 }
 
@@ -174,6 +180,77 @@ describe('live channel', () => {
     expect(alice.pulses).toHaveLength(1);
     alice.channel.stop();
     bob.channel.stop();
+  });
+
+  it('keeps counting windows by the clock after a new key, one pulse a window', async () => {
+    vi.useFakeTimers();
+    const { a, alice, bob, sockets } = pair();
+    await alice.channel.start();
+    await bob.channel.start();
+    await vi.advanceTimersByTimeAsync(60_000);
+    const windowsOf = (socket: FakeSocket) => socket.sent.map(frame => JSON.parse(frame))
+      .filter(frame => frame.t === 'pulse').map(frame => (JSON.parse(atob(frame.c)) as Pulse).window);
+    expect(await bob.channel.send(pulse)).toBe(true);
+    // Alice's app restarts; she asks Bob for a new key.
+    alice.channel.stop();
+    a.restart();
+    await alice.channel.start();
+    await vi.advanceTimersByTimeAsync(4_100);
+    expect(a.peerEpochs).toEqual([5_001]);
+    // Bob types (two pulses at once take two windows), stops for five seconds, types again: twenty windows on, not one.
+    expect(await bob.channel.send(pulse)).toBe(true);
+    expect(await bob.channel.send(pulse)).toBe(true);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await bob.channel.send(pulse)).toBe(true);
+    await vi.advanceTimersByTimeAsync(10);
+    const windows = windowsOf(sockets[1]);
+    expect(windows).toHaveLength(4);
+    expect(windows[1]).toBeGreaterThan(windows[0]);
+    expect(windows[2] - windows[1]).toBe(1);
+    expect(windows[3] - windows[1]).toBe(20);
+    // And Alice plays every pulse sealed with the new key, the one after the pause too.
+    expect(alice.pulses).toHaveLength(3);
+    alice.channel.stop();
+    bob.channel.stop();
+  });
+
+  it('gives up a connection that stops answering pings, and connects again', async () => {
+    vi.useFakeTimers();
+    const { alice, bob, sockets } = pair();
+    await alice.channel.start();
+    await bob.channel.start();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(sockets).toHaveLength(2);
+    // Alice's computer slept, or changed network: her socket still looks open.
+    sockets[0].lost = true;
+    expect(alice.channel.state).toBe('live');
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(sockets[0].closed).toBe(true);
+    expect(sockets).toHaveLength(3);
+    expect(alice.channel.state).toBe('live');
+    expect(await bob.channel.send(pulse)).toBe(true);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(alice.pulses).toHaveLength(1);
+    // A quiet connection that answers its pings is kept.
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(sockets).toHaveLength(3);
+    alice.channel.stop();
+    bob.channel.stop();
+  });
+
+  it('tries again when a socket never opens', async () => {
+    vi.useFakeTimers();
+    const { alice, room, sockets } = pair();
+    room.unreachable = true;
+    await alice.channel.start();
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(sockets).toHaveLength(1);
+    room.unreachable = false;
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(sockets).toHaveLength(2);
+    expect(sockets[0].closed).toBe(true);
+    expect(alice.channel.state).toBe('waiting');
+    alice.channel.stop();
   });
 
   it('reconnects with backoff, but not after the relationship was revoked', async () => {

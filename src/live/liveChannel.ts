@@ -26,7 +26,16 @@ export interface LiveChannelOptions {
 
 const PROTOCOL = 'mewlink.v1';
 const RENEW_BEFORE_MS = 60_000;
-const PING_MS = 30_000;
+const PING_MS = 15_000;
+/**
+ * The Worker answers every ping at once. A connection lost without a close (the
+ * computer slept, the network changed) goes on looking open for minutes, taking
+ * pulses and delivering none: one that has said nothing this long after a ping
+ * is given up for a new one.
+ */
+const PONG_WAIT_MS = 10_000;
+/** A socket still not open after this long is given up for another try. */
+const OPEN_WAIT_MS = 15_000;
 const KEY_WAIT_MS = 4_000;
 const NEED_THROTTLE_MS = 10_000;
 const MAX_BACKOFF_MS = 60_000;
@@ -45,7 +54,10 @@ export class LiveChannel {
   private socket: WebSocket | undefined;
   private stopped = true;
   private epoch: number | undefined;
-  private keyBornAt = 0;
+  private bornAt = 0;
+  private lastWindow = 0;
+  private heardAt = 0;
+  private answersPings = false;
   private peerOnline = false;
   private peerEpoch: number | null = null;
   private playout = new Playout();
@@ -88,15 +100,22 @@ export class LiveChannel {
     this.setPhase('off');
   }
 
-  /** The sender's window index: 250 ms steps since its current key was made. */
-  windowAt(at = this.now()) {
-    return Math.max(1, Math.floor((at - this.keyBornAt) / WINDOW_MS));
+  /**
+   * The window of a pulse sent now: 250 ms steps since this channel made its
+   * first key, one pulse a window. The count keeps time through every later
+   * key: the receiver places a pulse by its window, so a count that stopped
+   * following the clock would have every pulse after a pause arrive "late".
+   */
+  private nextWindow() {
+    this.lastWindow = Math.max(this.lastWindow + 1, Math.floor((this.now() - this.bornAt) / WINDOW_MS));
+    return this.lastWindow;
   }
 
   /** Seals and sends one pulse. Silently skipped while a password field has focus. */
-  async send(pulse: Omit<Pulse, 'window'>, window = this.windowAt()) {
+  async send(pulse: Omit<Pulse, 'window'>) {
     if (!this.canSend || this.sealing) return false;
     this.sealing = true;
+    const window = this.nextWindow();
     try {
       const frame = await this.options.native.seal(this.options.relationshipId, this.options.deviceId, { ...pulse, window });
       this.socket?.send(frame);
@@ -126,7 +145,7 @@ export class LiveChannel {
     try {
       if (this.epoch === undefined) {
         this.epoch = await this.options.sendKey();
-        this.keyBornAt = this.now();
+        this.bornAt = this.now();
       }
       ticket = await this.options.ticket();
     } catch (error) {
@@ -144,26 +163,45 @@ export class LiveChannel {
       return this.retry();
     }
     this.socket = socket;
+    let open = false;
     socket.onopen = () => {
       if (this.socket !== socket) return;
+      open = true;
       socket.send(JSON.stringify({ t: 'ready', e: this.epoch }));
       this.backoffMs = 1_000;
       this.setPhase('waiting');
+      this.heardAt = this.now();
       clearInterval(this.pingTimer);
-      this.pingTimer = setInterval(() => { try { socket.send('{"t":"ping"}'); } catch { /* closing */ } }, PING_MS);
-      this.scheduleRenewal(ticket.expiresAt);
+      this.pingTimer = setInterval(() => this.ping(socket), PING_MS);
+      this.scheduleRenewal(socket, ticket.expiresAt);
     };
-    socket.onmessage = event => { if (this.socket === socket) void this.receive(String(event.data)); };
-    socket.onclose = event => {
+    socket.onmessage = event => {
       if (this.socket !== socket) return;
-      this.socket = undefined;
-      clearInterval(this.pingTimer);
-      this.peerOnline = false;
-      if (this.stopped) return;
-      if (FINAL_REASONS.has(event.reason)) { this.setPhase('unavailable'); return; }
-      this.setPhase('connecting');
-      this.retry();
+      this.heardAt = this.now();
+      void this.receive(String(event.data));
     };
+    socket.onclose = event => { if (this.socket === socket) this.closed(socket, event.reason); };
+    this.later(OPEN_WAIT_MS, () => { if (this.socket === socket && !open) this.closed(socket); });
+  }
+
+  /** The socket is over, by its own close or given up as lost: connect again unless that cannot help. */
+  private closed(socket: WebSocket, reason = '') {
+    this.socket = undefined;
+    clearInterval(this.pingTimer);
+    this.peerOnline = false;
+    try { socket.close(); } catch { /* already closed */ }
+    if (this.stopped) return;
+    if (FINAL_REASONS.has(reason)) { this.setPhase('unavailable'); return; }
+    this.setPhase('connecting');
+    this.retry();
+  }
+
+  private ping(socket: WebSocket) {
+    const sentAt = this.now();
+    try { socket.send('{"t":"ping"}'); } catch { /* closing */ }
+    this.later(PONG_WAIT_MS, () => {
+      if (this.socket === socket && this.answersPings && this.heardAt < sentAt) this.closed(socket);
+    });
   }
 
   private retry(delay?: number) {
@@ -172,14 +210,16 @@ export class LiveChannel {
     this.later(wait, () => { void this.connect(); });
   }
 
-  private scheduleRenewal(expiresAtSeconds: number) {
+  /** Renews this socket's ticket for as long as it is the channel's socket. */
+  private scheduleRenewal(socket: WebSocket, expiresAtSeconds: number) {
     const wait = Math.max(5_000, expiresAtSeconds * 1000 - this.now() - RENEW_BEFORE_MS);
     this.later(wait, () => {
+      if (this.socket !== socket) return;
       void this.options.ticket().then(next => {
-        if (this.stopped || !this.socket) return;
-        this.socket.send(JSON.stringify({ t: 'renew', ticket: next.ticket }));
-        this.scheduleRenewal(next.expiresAt);
-      }, () => this.later(10_000, () => this.scheduleRenewal(this.now() / 1000 + RENEW_BEFORE_MS / 1000)));
+        if (this.stopped || this.socket !== socket) return;
+        socket.send(JSON.stringify({ t: 'renew', ticket: next.ticket }));
+        this.scheduleRenewal(socket, next.expiresAt);
+      }, () => this.later(10_000, () => this.scheduleRenewal(socket, this.now() / 1000 + RENEW_BEFORE_MS / 1000)));
     });
   }
 
@@ -190,7 +230,6 @@ export class LiveChannel {
     this.lastRotateAt = now;
     try {
       this.epoch = await this.options.sendKey();
-      this.keyBornAt = this.now();
       this.socket?.send(JSON.stringify({ t: 'rekey', e: this.epoch }));
     } catch { /* the next need or rekey_required retries */ }
   }
@@ -216,6 +255,7 @@ export class LiveChannel {
   private async receive(data: string) {
     let frame: { t?: unknown; online?: unknown; epoch?: unknown; e?: unknown; need?: unknown };
     try { frame = JSON.parse(data); } catch { return; }
+    if (frame.t === 'pong') { this.answersPings = true; return; }
     if (frame.t === 'peer') {
       this.peerOnline = frame.online === true;
       this.peerEpoch = typeof frame.epoch === 'number' ? frame.epoch : null;

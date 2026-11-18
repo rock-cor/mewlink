@@ -36,6 +36,62 @@ export interface LiveTyping {
   nudge(): void;
 }
 
+/** The 250 ms timer comes a little early as often as late: its turn counts from this much before the window's end. */
+const TIMER_SLACK_MS = 50;
+
+/**
+ * This device's input as pulses: at most one for each 250 ms window, when it
+ * had input, a changed activity, or a nudge. A window is sent by the timer
+ * when it is over, or by the first input after that, whichever comes first.
+ * While the pets' window is out of sight (another desktop, a full-screen app)
+ * the system runs its timers once a second or less, and on the timer alone
+ * the partner saw paws that moved in fits; input still arrives from the
+ * native monitor as it happens. The first key after a quiet spell goes at
+ * once, too.
+ */
+export class PulseSender {
+  private readonly counter = new WindowCounter();
+  private sentAt = Number.NEGATIVE_INFINITY;
+  private sentActivity = -1;
+  private sentVisual = -1;
+  private nudgePending = false;
+
+  constructor(
+    private readonly channel: Pick<LiveChannel, 'canSend' | 'send'>,
+    private readonly shown: () => { activity: ActivityKind; workVisual: WorkVisual },
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  input(previous: InputSignal, current: InputSignal) {
+    if (!this.channel.canSend) return;
+    this.counter.add(previous, current);
+    if (this.now() - this.sentAt >= WINDOW_MS) this.flush();
+  }
+
+  nudge() { if (this.channel.canSend) this.nudgePending = true; }
+
+  /** The timer's turn, every 250 ms when the system lets it. */
+  tick() {
+    if (this.now() - this.sentAt >= WINDOW_MS - TIMER_SLACK_MS) this.flush();
+  }
+
+  private flush() {
+    const counts = this.counter.take();
+    if (!this.channel.canSend) return;
+    const { activity: kind, workVisual } = this.shown();
+    const activity = encodeActivity(kind);
+    const visual = encodeVisual(workVisual);
+    const nudge = this.nudgePending;
+    if (!counts.keyboard && !counts.pointer && !counts.clicks && !nudge && activity === this.sentActivity && visual === this.sentVisual) return;
+    this.sentAt = this.now();
+    this.nudgePending = false;
+    void this.channel.send({ ...counts, activity, visual, nudge }).then(sent => {
+      if (sent) { this.sentActivity = activity; this.sentVisual = visual; }
+      else if (nudge) this.nudgePending = true;
+    });
+  }
+}
+
 export function useLiveTyping(options: LiveTypingOptions): LiveTyping {
   const [phase, setPhase] = useState<LivePhase>('off');
   const [hands, setHands] = useState<Hands>(restingHands);
@@ -43,9 +99,7 @@ export function useLiveTyping(options: LiveTypingOptions): LiveTyping {
   const [active, setActive] = useState(false);
   const latest = useRef(options);
   latest.current = options;
-  const channel = useRef<LiveChannel | undefined>(undefined);
-  const counter = useRef(new WindowCounter());
-  const nudgePending = useRef(false);
+  const sender = useRef<PulseSender | undefined>(undefined);
 
   const { wanted } = options;
   const relationshipId = options.session?.relationshipId;
@@ -63,7 +117,6 @@ export function useLiveTyping(options: LiveTypingOptions): LiveTyping {
   useEffect(() => {
     if (!wanted || !relationshipId || !deviceId || !partnerDeviceId) return;
     const player = new HandsPlayer();
-    const windowCounter = counter.current;
     const timers = new Set<ReturnType<typeof setTimeout>>();
     let current = restingHands;
     let lastPlayedAt = Number.NEGATIVE_INFINITY;
@@ -96,39 +149,23 @@ export function useLiveTyping(options: LiveTypingOptions): LiveTyping {
         if (player.stressedAt(playAt)) at(player.stressedUntilMs, () => show({}, Date.now()));
       },
     });
-    channel.current = live;
+    const pulses = new PulseSender(live, () => latest.current);
+    sender.current = pulses;
     void live.start();
 
-    // One pulse per 250 ms window with input, a changed activity, or a nudge.
-    let sentActivity = -1;
-    let sentVisual = -1;
-    let lastWindow = 0;
     const tick = setInterval(() => {
-      const counts = windowCounter.take();
       if (Date.now() - lastPlayedAt > LIVE_HOLD_MS) {
         setActive(false);
         if (current !== restingHands) { current = restingHands; setHands(restingHands); }
       }
-      if (!live.canSend) return;
-      const activity = encodeActivity(latest.current.activity);
-      const visual = encodeVisual(latest.current.workVisual);
-      const nudge = nudgePending.current;
-      if (!counts.keyboard && !counts.pointer && !counts.clicks && !nudge && activity === sentActivity && visual === sentVisual) return;
-      const window = Math.max(lastWindow + 1, live.windowAt());
-      lastWindow = window;
-      nudgePending.current = false;
-      void live.send({ ...counts, activity, visual, nudge }, window).then(sent => {
-        if (sent) { sentActivity = activity; sentVisual = visual; }
-        else if (nudge) nudgePending.current = true;
-      });
+      pulses.tick();
     }, WINDOW_MS);
 
     return () => {
       clearInterval(tick);
       for (const timer of timers) clearTimeout(timer);
       live.stop();
-      channel.current = undefined;
-      windowCounter.take();
+      sender.current = undefined;
       setActive(false);
       setHands(restingHands);
       setPartner({});
@@ -136,10 +173,8 @@ export function useLiveTyping(options: LiveTypingOptions): LiveTyping {
     };
   }, [wanted, relationshipId, deviceId, partnerDeviceId]);
 
-  const recordInput = useCallback((previous: InputSignal, current: InputSignal) => {
-    if (channel.current?.canSend) counter.current.add(previous, current);
-  }, []);
-  const nudge = useCallback(() => { if (channel.current?.canSend) nudgePending.current = true; }, []);
+  const recordInput = useCallback((previous: InputSignal, current: InputSignal) => { sender.current?.input(previous, current); }, []);
+  const nudge = useCallback(() => { sender.current?.nudge(); }, []);
 
   return { phase, active, hands, ...partner, recordInput, nudge };
 }

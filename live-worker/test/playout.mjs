@@ -3,6 +3,10 @@
 // recent one-way transit (median + 2 x mean absolute deviation), clamped so the
 // added buffer stays between 250 ms and 1 s. No clock sync is needed: only the
 // sender's window index and the local arrival time are used.
+//
+// This is the prototype's playout, kept for the latency table below. The app's
+// (src/live/protocol.ts) no longer drops a late window: it plays it at once, or
+// starts its timing over when the window is later than any buffer allows.
 
 export const WINDOW_MS = 250;
 
