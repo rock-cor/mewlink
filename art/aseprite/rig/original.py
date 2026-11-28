@@ -24,8 +24,9 @@ from pixel import Canvas, capsule, ellipse, ramp, rrect
 
 N_LOOP, N_TRANSITION, N_INTERACTION = 24, 32, 24
 # Watching videos is drawn at the desk (the app's sceneFor), so there is no leisure scene.
-# A meal is how rest looks at a mealtime of the pup's own clock (meal.py).
-STATES = ["work", "meeting", "idle", "rest", "meal"]
+# A meal is how rest looks at a mealtime of the pup's own clock (meal.py), and a
+# workout how it looks away for a while in the daytime between them (workout.py).
+STATES = ["work", "meeting", "idle", "rest", "meal", "workout"]
 WORK_VISUALS = ["code", "document", "web", "ai", "mewlink"]
 LAYERS = ["back", "pet", "front", "fx"]
 
@@ -34,7 +35,8 @@ LAYERS = ["back", "pet", "front", "fx"]
 ALIGN = {"peak_meeting": (-11, 0), "peak_rest": (1, 0)}
 # Rows below this stay pinned when the pup nods (top edge of the laptop / TV).
 NOD_BELOW = {"meeting": 190, "rest": 256, "meal": 152}
-BACK_PROPS = {"rest"}
+# Props behind the pup: its cushion, its mat.
+BACK_PROPS = {"rest", "workout"}
 
 
 def shifted(layer, name):
@@ -112,6 +114,9 @@ def loop_frame(state, i, n=N_LOOP):
     if state == "meal":
         import meal
         return meal.loop_frame(i)
+    if state == "workout":
+        import workout
+        return workout.loop_frame(i)
     if state == "meeting":
         return meeting_frame(i)
     if state == "rest":
@@ -147,6 +152,9 @@ def scene_parts(state, visual):
     if state == "meal":
         import meal
         return meal.scene_parts()
+    if state == "workout":
+        import workout
+        return workout.scene_parts()
     if state == "work":
         dog, props = split(f"{visual}_input_none")
     elif state == "meeting":
@@ -549,6 +557,9 @@ def water(prefix, counts=(5, 6, 7, 6)):
     if prefix.startswith("water_meal_"):
         import meal
         return meal.water(prefix[len("water_meal_"):])
+    if prefix.startswith("water_workout_"):
+        import workout
+        return workout.water(prefix[len("water_workout_"):])
     def fx(index, pose, k):
         if pose == 2 and k < 3:
             return [{"k": "sparkle_s", "x": 360, "y": 190}]

@@ -38,6 +38,16 @@ describe('independent local and remote companions', () => {
     expect(companionStates(self, [activity('rest')], identity, undefined, now, online).partner.meal).toBe(false);
     expect(companionStates(self, [eating], identity, undefined, now + PRESENCE_STALE_MS + 1, online).partner.meal).toBe(false);
   });
+  it('shows TA working out from a live heartbeat only, and eating if both are said', () => {
+    const working = activity('rest');
+    working.event.payload = { ...working.event.payload, workout: true } as typeof working.event.payload;
+    const online = { ...identity, online: true };
+    expect(companionStates(self, [working], identity, undefined, now, online).partner).toMatchObject({ activity: 'rest', workout: true, meal: false });
+    expect(companionStates(self, [working], identity, undefined, now + PRESENCE_STALE_MS + 1, online).partner.workout).toBe(false);
+    const both = activity('rest');
+    both.event.payload = { ...both.event.payload, meal: true, workout: true } as typeof both.event.payload;
+    expect(companionStates(self, [both], identity, undefined, now, online).partner).toMatchObject({ meal: true, workout: false });
+  });
   it('plays TA’s speaker from a live heartbeat only', () => {
     const playing = activity('work');
     playing.event.payload = { ...playing.event.payload, audio: true } as typeof playing.event.payload;
@@ -52,7 +62,7 @@ describe('independent local and remote companions', () => {
     const skin = activity('work');
     skin.event = { ...skin.event, kind: 'profile.skin', payload: { skin: 'sky' } };
     expect(companionStates(self, [activity('work'), skin], identity, undefined, now,
-      { ...identity, online: false }).partner).toEqual({ activity: 'rest', workVisual: 'web', skin: 'sky', audio: false, meal: false });
+      { ...identity, online: false }).partner).toEqual({ activity: 'rest', workVisual: 'web', skin: 'sky', audio: false, meal: false, workout: false });
   });
   it('keeps replay historical when the partner is offline, then goes back to sleep', () => {
     const events = [activity('work', 'bob', now - 300_000)];
@@ -76,7 +86,7 @@ describe('independent local and remote companions', () => {
       const event = activity('work');
       event.event.senderUtcOffsetMinutes = offset;
       const result = companionStates(self, [event], identity, undefined, now);
-      expect(result.partner).toEqual({ activity: 'work', workVisual: 'ai', skin: 'cream', audio: false, meal: false });
+      expect(result.partner).toEqual({ activity: 'work', workVisual: 'ai', skin: 'cream', audio: false, meal: false, workout: false });
       expect(result.self).toEqual(self);
       expect(result.partnerLive).toBe(true);
     }
@@ -100,7 +110,7 @@ describe('independent local and remote companions', () => {
     skin.event = { ...skin.event, kind: 'profile.skin', payload: { skin: 'sky' } };
     const alice = companionStates(self, [activity('meeting'), skin], identity, undefined, now);
     expect(alice.self).toEqual(self);
-    expect(alice.partner).toEqual({ activity: 'meeting', workVisual: 'ai', skin: 'sky', audio: false, meal: false });
+    expect(alice.partner).toEqual({ activity: 'meeting', workVisual: 'ai', skin: 'sky', audio: false, meal: false, workout: false });
     const bobSelf = { activity: 'meeting', workVisual: 'web', skin: 'sky' } as const;
     const bob = companionStates(bobSelf, [activity('work', 'alice')], { ...identity, deviceId: 'bob', partnerDeviceId: 'alice' }, undefined, now);
     expect(bob.self).toEqual(bobSelf);

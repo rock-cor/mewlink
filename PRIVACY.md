@@ -6,7 +6,8 @@ contents, URLs, or window titles. Local signals are reduced to a coarse state:
 `work`, `meeting`, `leisure`, `idle`, or `rest`, and, while working, which of
 five screens the pet shows (code, document, web, AI assistant, MewLink). The
 partner receives that state and screen, whether sound is playing, whether the
-pet is having a meal, a coarse busyness level for the day and a running
+pet is having a meal or working out (both follow from the time of day and how
+long the person has been away), a coarse busyness level for the day and a running
 pomodoro timer; never the app's name, a title or an address.
 
 The current developer preview has no account system. Two Macs can pair using a

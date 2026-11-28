@@ -6,8 +6,11 @@ export function normalizeActivity(category: string): ActivityKind {
   if (category === 'video') return 'leisure';
   return (activityKinds as readonly string[]).includes(category) ? category as ActivityKind : 'rest';
 }
-/** What a pup's sprite shows: its activity, or, resting at a mealtime of its own clock, a meal (pet/meal.ts). */
-export type ShownActivity = ActivityKind | 'meal';
+/**
+ * What a pup's sprite shows: its activity, or, resting at a mealtime of its own
+ * clock, a meal (pet/meal.ts); away for a while in the daytime between meals, a workout (pet/workout.ts).
+ */
+export type ShownActivity = ActivityKind | 'meal' | 'workout';
 export const workVisuals = ['code', 'document', 'web', 'ai', 'mewlink'] as const;
 export type WorkVisual = (typeof workVisuals)[number];
 export const interactionKinds = ['water', 'hug'] as const;
@@ -31,6 +34,8 @@ export interface ActivitySegment {
   audio?: boolean;
   /** Resting at a mealtime of the sender's own clock: its pup eats (pet/meal.ts). Absent otherwise. */
   meal?: boolean;
+  /** Away for a while in the daytime of the sender's own clock, between meals: its pup works out (pet/workout.ts). Absent otherwise (and from older versions). */
+  workout?: boolean;
 }
 // Relative milliseconds, key presses, pointer events, clicks, activity, work screen.
 // Counts and categories only: never key values, titles, URLs or coordinates.
