@@ -25,6 +25,7 @@ import { DeskSpeaker } from './components/DeskSpeaker';
 import { AwayNote } from './components/AwayNote';
 import { awayNote, loadPawed, savePawed, stillPawed } from './pet/away';
 import { eating } from './pet/meal';
+import { workingOut } from './pet/workout';
 import { loadTucked, saveTucked, stillTucked } from './pet/tucked';
 import type { ActivityKind, ActivitySegment, ShownActivity, BlanketStyle, CupStyle, InteractionKind, InteractionPayload, PetSkin, PlainEvent, StatisticsPayload, StatisticsVisibility, StoredEvent, WorkVisual } from './domain/types';
 import { cupStyles } from './domain/types';
@@ -93,7 +94,7 @@ export default function App() {
   const [locked, setLocked] = useState(false);
   /** A video or music playing here (native audio.rs): my speaker bounces, and TA's copy of it. */
   const [audio, setAudio] = useState(false);
-  /** The minute now, and the minute of the last input (pet/meal.ts): resting at a mealtime of my own clock, my pup eats. */
+  /** The minute now, and the minute of the last input (pet/meal.ts, pet/workout.ts): resting at a mealtime of my own clock, my pup eats; in the daytime between them, it works out. */
   const [minute, setMinute] = useState(() => Math.floor(Date.now() / 60_000));
   const [leftAt, setLeftAt] = useState<number>();
   const renderPaused = useRenderBudget(locked);
@@ -251,11 +252,15 @@ export default function App() {
   const selfWinding = selfPomodoroPhase === 'winding' && sceneFor(activity) === 'work';
   const selfWindingPaw = useWindingPaw(selfWinding);
   const visualInputKind = selfWinding ? (selfWindingPaw ? 'pointer' : 'none') : visualInputForActivity(activity, keyboardPressed, pointerPressed);
-  // At a mealtime of its own clock a resting pup eats: mine by my time zone,
+  // At a mealtime of its own clock a resting pup eats, and in the daytime
+  // between meals, away for a while, it works out: mine by my time zone,
   // TA's as TA's app says with its heartbeat (not while replaying TA's past).
   const selfMeal = activity === 'rest' && eating(minute, receiverUtcOffsetMinutes, leftAt);
-  const selfShown = selfMeal ? 'meal' as const : sceneFor(activity);
-  const partnerShown = partnerActivity === 'rest' && companions.partner.meal && !historyDisplay ? 'meal' as const : partnerActivity;
+  const selfWorkout = activity === 'rest' && !selfMeal && workingOut(minute, receiverUtcOffsetMinutes, leftAt);
+  const selfShown = selfMeal ? 'meal' as const : selfWorkout ? 'workout' as const : sceneFor(activity);
+  const partnerShown = partnerActivity !== 'rest' || historyDisplay ? partnerActivity
+    : companions.partner.meal ? 'meal' as const : companions.partner.workout ? 'workout' as const : partnerActivity;
+  const selfStatus = selfMeal ? text.eating : selfWorkout ? text.workingOut : text.status[activity];
   const selfPlayback = useActivityPlayback({
     paused: renderPaused,
     desiredActivity: selfShown,
@@ -311,6 +316,7 @@ export default function App() {
     '--pet-rest-duration': `${Math.round(4_300 * durationScale)}ms`,
     '--pet-idle-duration': `${Math.round(3_800 * durationScale)}ms`,
     '--pet-meal-duration': `${Math.round(3_600 * durationScale)}ms`,
+    '--pet-workout-duration': `${Math.round(3_000 * durationScale)}ms`,
     '--interaction-duration': `${Math.round(3_200 * durationScale)}ms`,
     '--hug-hold-duration': `${Math.round(HUG_HOLD_MS * durationScale)}ms`,
     '--activity-transition-duration': `${Math.round(ACTIVITY_TRANSITION_MS * durationScale)}ms`
@@ -547,7 +553,8 @@ export default function App() {
   replayingRef.current = history.playing;
   const playing = history.playing;
   const current = history.current;
-  const partnerLabel = current?.label ?? (companions.partnerLive ? (partnerShown === 'meal' ? text.eating : text.status[partnerActivity]) : text.partnerWaiting);
+  const partnerLabel = current?.label ?? (companions.partnerLive
+    ? (partnerShown === 'meal' ? text.eating : partnerShown === 'workout' ? text.workingOut : text.status[partnerActivity]) : text.partnerWaiting);
   useEffect(() => { setReplayOn(history.playing); }, [history.playing]);
   // The scene changes sides at the middle of the turn, while the pup is edge-on:
   // until then the side it is leaving stays (the replay's last scene, turning back).
@@ -644,7 +651,8 @@ export default function App() {
             senderDeviceId: active.deviceId, createdAt: endedAt,
             senderUtcOffsetMinutes: receiverUtcOffsetMinutes, kind: 'activity.segment',
             payload: { category: activity, workVisual, startedAt, endedAt, ...(growWithBusyness ? { growth: selfGrowth } : {}),
-              ...(heartbeatPomodoro ? { pomodoro: heartbeatPomodoro } : {}), ...(audio ? { audio: true } : {}), ...(selfMeal ? { meal: true } : {}) } };
+              ...(heartbeatPomodoro ? { pomodoro: heartbeatPomodoro } : {}), ...(audio ? { audio: true } : {}), ...(selfMeal ? { meal: true } : {}),
+              ...(selfWorkout ? { workout: true } : {}) } };
         });
         startedAt = new Date().toISOString();
       } catch {
@@ -654,7 +662,7 @@ export default function App() {
     void publish();
     const timer = window.setInterval(() => { void publish(); }, PRESENCE_HEARTBEAT_MS);
     return () => { stopped = true; window.clearInterval(timer); };
-  }, [activity, workVisual, connected, pairing?.relationshipId, receiverUtcOffsetMinutes, enqueueEncryptedEvent, growWithBusyness, selfGrowth, heartbeatPomodoro, audio, selfMeal]);
+  }, [activity, workVisual, connected, pairing?.relationshipId, receiverUtcOffsetMinutes, enqueueEncryptedEvent, growWithBusyness, selfGrowth, heartbeatPomodoro, audio, selfMeal, selfWorkout]);
   useEffect(() => {
     if (!connected) return;
     let delivered = false;
@@ -1503,7 +1511,7 @@ export default function App() {
           <button
             className={`pet-avatar self-pet ${hugAvatarClass(hugRole('self'), hugNow)}`}
             type="button"
-            aria-label={text.myPet(selfMeal ? text.eating : text.status[activity])}
+            aria-label={text.myPet(selfStatus)}
             aria-expanded={petMenuOpen}
             aria-controls="pet-menu"
             onPointerDown={beginPetDrag}

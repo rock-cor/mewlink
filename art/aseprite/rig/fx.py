@@ -8,7 +8,7 @@ PUFF = ramp("#b7a0c4", "#e6d9ef", "#efe6f5", "#fffaff", "#ffffff")
 
 C = {k: rgba(v) for k, v in {
     "w": "#ffffff", "y": "#ffd76a", "zz": "#a393e6", "note": "#d46a8f", "heart": "#ff7fa0",
-    "heartd": "#e2587e", "sweat": "#8fd3ff", "tick": "#c9a3bb",
+    "heartd": "#e2587e", "sweat": "#8fd3ff", "tick": "#c9a3bb", "drop": "#436a90",
 }.items()}
 
 
@@ -20,6 +20,9 @@ STAMPS = {
     "Z": (["ZZZZ", "..Z.", ".Z..", "ZZZZ"], {"Z": "zz"}),
     "z": (["zzz", ".z.", "zzz"], {"z": "zz"}),
     "sweat": ([".S.", "SSS", "SSw", ".S."], {"S": "sweat", "w": "w"}),
+    # A bigger drop with an edge, flying off a pup at its workout (workout.py).
+    "drop": (["...K...", "..KSK..", ".KSSSK.", "KwSSSSK", "KwSSSSK", "KSSSSSK", ".KSSSK.", "..KKK.."],
+             {"K": "drop", "S": "sweat", "w": "w"}),
     "note": (["..NNN", "..N.N", "..N..", "NNN..", "NNN.."], {"N": "note"}),
     "bang": (["N", "N", "N", ".", "N"], {"N": "note"}),
     "tick_l": (["t.", ".t", ".."], {"t": "tick"}),

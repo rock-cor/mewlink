@@ -27,7 +27,7 @@ import '../../src/pet.css';
 import '../../src/settings-panel.css';
 
 const noop = () => undefined;
-const kinds: ShownActivity[] = ['work', 'meeting', 'rest', 'meal', 'idle'];
+const kinds: ShownActivity[] = ['work', 'meeting', 'rest', 'meal', 'workout', 'idle'];
 const params = new URLSearchParams(location.search);
 const mySkin = (params.get('me') ?? 'cream') as PetSkin;
 const taSkin = (params.get('ta') ?? 'mint') as PetSkin;

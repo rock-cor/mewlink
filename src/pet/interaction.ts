@@ -10,6 +10,7 @@ export type GestureVariant =
   | 'water-idle'
   | 'water-rest'
   | 'water-meal'
+  | 'water-workout'
   | 'water-drink';
 
 /**
@@ -22,7 +23,7 @@ export function sceneFor(activity: ShownActivity): Exclude<ShownActivity, 'leisu
 export function sceneFor(activity: ShownActivity) {
   return activity === 'leisure' ? 'work' : activity;
 }
-const atDesk = (activity: ShownActivity) => sceneFor(activity) !== 'rest' && activity !== 'meal';
+const atDesk = (activity: ShownActivity) => sceneFor(activity) !== 'rest' && activity !== 'meal' && activity !== 'workout';
 /** The desk, and the speaker on its monitor: at work, in a meeting and away from it, and through the changes between them (in place). */
 export const deskShown = ({ displayedActivity, transition }: { displayedActivity: ShownActivity; transition?: { from: ShownActivity; to: ShownActivity } }) =>
   transition ? atDesk(transition.from) && atDesk(transition.to) : atDesk(displayedActivity);
@@ -35,7 +36,7 @@ export const deskShown = ({ displayedActivity, transition }: { displayedActivity
  */
 export function gestureFor(action: InteractionKind, receiverActivity: ShownActivity): GestureVariant {
   if (action === 'hug') return 'hug';
-  // Away, the cup lands on its empty desk to wait for it; at a meal, beside its table.
+  // Away, the cup lands on its empty desk to wait for it; at a meal, beside its table; at a workout, beside its mat.
   return `water-${sceneFor(receiverActivity)}` as GestureVariant;
 }
 

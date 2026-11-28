@@ -63,6 +63,12 @@
   background-size: 2400% 100%;
   animation: sprite-strip var(--pet-meal-duration, 3600ms) steps(24, jump-none) infinite;
 }
+/* Away for a while in the daytime between meals it works out (pet/workout.ts). */
+.pet-sprite.workout {
+  background-image: url('/pets/animations/workout.png');
+  background-size: 2400% 100%;
+  animation: sprite-strip var(--pet-workout-duration, 3000ms) steps(24, jump-none) infinite;
+}
 .pet-sprite.replaying { filter: drop-shadow(0 13px 10px rgba(86, 45, 67, .16)) saturate(1.08); }
 .self-pet .pet-sprite { filter: var(--self-pet-skin-filter, brightness(1)) drop-shadow(0 13px 10px rgba(86, 45, 67, .16)); }
 .partner-pet .pet-sprite { filter: var(--partner-pet-skin-filter, brightness(1)) drop-shadow(0 13px 10px rgba(86, 45, 67, .16)); }
@@ -139,6 +145,24 @@
 .transition-meal-work-web { background-image: url('/pets/animations/transition-meal-work-web.png'); }
 .transition-meal-work-ai { background-image: url('/pets/animations/transition-meal-work-ai.png'); }
 .transition-meal-work-mewlink { background-image: url('/pets/animations/transition-meal-work-mewlink.png'); }
+.transition-work-workout { background-image: url('/pets/animations/transition-work-workout.png'); }
+.transition-meeting-workout { background-image: url('/pets/animations/transition-meeting-workout.png'); }
+.transition-idle-workout { background-image: url('/pets/animations/transition-idle-workout.png'); }
+.transition-rest-workout { background-image: url('/pets/animations/transition-rest-workout.png'); }
+.transition-meal-workout { background-image: url('/pets/animations/transition-meal-workout.png'); }
+.transition-workout-work { background-image: url('/pets/animations/transition-workout-work.png'); }
+.transition-workout-meeting { background-image: url('/pets/animations/transition-workout-meeting.png'); }
+.transition-workout-idle { background-image: url('/pets/animations/transition-workout-idle.png'); }
+.transition-workout-rest { background-image: url('/pets/animations/transition-workout-rest.png'); }
+.transition-workout-meal { background-image: url('/pets/animations/transition-workout-meal.png'); }
+.transition-work-document-workout { background-image: url('/pets/animations/transition-work-document-workout.png'); }
+.transition-work-web-workout { background-image: url('/pets/animations/transition-work-web-workout.png'); }
+.transition-work-ai-workout { background-image: url('/pets/animations/transition-work-ai-workout.png'); }
+.transition-work-mewlink-workout { background-image: url('/pets/animations/transition-work-mewlink-workout.png'); }
+.transition-workout-work-document { background-image: url('/pets/animations/transition-workout-work-document.png'); }
+.transition-workout-work-web { background-image: url('/pets/animations/transition-workout-work-web.png'); }
+.transition-workout-work-ai { background-image: url('/pets/animations/transition-workout-work-ai.png'); }
+.transition-workout-work-mewlink { background-image: url('/pets/animations/transition-workout-work-mewlink.png'); }
 
 .interaction-sprite {
   position: absolute;
@@ -168,18 +192,21 @@
 .interaction-sprite.water-idle { background-image: url('/pets/animations/water-idle-ceramic.png'); }
 .interaction-sprite.water-rest { background-image: url('/pets/animations/water-rest-ceramic.png'); }
 .interaction-sprite.water-meal { background-image: url('/pets/animations/water-meal-ceramic.png'); }
+.interaction-sprite.water-workout { background-image: url('/pets/animations/water-workout-ceramic.png'); }
 .interaction-sprite.water-drink { background-image: url('/pets/animations/water-drink-ceramic.png'); }
 .interaction-sprite.water-work.cup-tumbler { background-image: url('/pets/animations/water-work-tumbler.png'); }
 .interaction-sprite.water-meeting.cup-tumbler { background-image: url('/pets/animations/water-meeting-tumbler.png'); }
 .interaction-sprite.water-idle.cup-tumbler { background-image: url('/pets/animations/water-idle-tumbler.png'); }
 .interaction-sprite.water-rest.cup-tumbler { background-image: url('/pets/animations/water-rest-tumbler.png'); }
 .interaction-sprite.water-meal.cup-tumbler { background-image: url('/pets/animations/water-meal-tumbler.png'); }
+.interaction-sprite.water-workout.cup-tumbler { background-image: url('/pets/animations/water-workout-tumbler.png'); }
 .interaction-sprite.water-drink.cup-tumbler { background-image: url('/pets/animations/water-drink-tumbler.png'); }
 .interaction-sprite.water-work.cup-bottle { background-image: url('/pets/animations/water-work-bottle.png'); }
 .interaction-sprite.water-meeting.cup-bottle { background-image: url('/pets/animations/water-meeting-bottle.png'); }
 .interaction-sprite.water-idle.cup-bottle { background-image: url('/pets/animations/water-idle-bottle.png'); }
 .interaction-sprite.water-rest.cup-bottle { background-image: url('/pets/animations/water-rest-bottle.png'); }
 .interaction-sprite.water-meal.cup-bottle { background-image: url('/pets/animations/water-meal-bottle.png'); }
+.interaction-sprite.water-workout.cup-bottle { background-image: url('/pets/animations/water-workout-bottle.png'); }
 .interaction-sprite.water-drink.cup-bottle { background-image: url('/pets/animations/water-drink-bottle.png'); }
 .pet-pair.interaction-water.target-self .self-pet,
 .pet-pair.interaction-water.target-partner .partner-pet { opacity: 0; }

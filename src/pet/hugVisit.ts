@@ -11,10 +11,12 @@ import layout from './hugVisit.json';
 // Aseprite master art/aseprite/mewlink-hug-master.aseprite; rig/visit.py).
 // A pup away from its desk is not there to hug: the visitor looks round its
 // chair, leaves a paw print on its note (pet/away.ts) and goes home. A pup
-// at its meal is not to be squeezed either: the visitor hops for it beside
-// its table, and goes home.
+// at its meal or its workout is not to be squeezed either: the visitor hops
+// for it beside its table (its mat), and goes home.
 
-export type HugScene = 'work' | 'meeting' | 'rest' | 'away' | 'meal';
+export type HugScene = 'work' | 'meeting' | 'rest' | 'away' | 'meal' | 'workout';
+/** At its meal or its workout: no hug there, a hop beside it. */
+const busy = (scene: HugScene) => scene === 'meal' || scene === 'workout';
 export type HugRole = 'sender' | 'receiver';
 
 export const WALK_FRAME_MS = 100;
@@ -28,12 +30,12 @@ export function hugScene(activity: ShownActivity): HugScene {
   return scene === 'idle' ? 'away' : scene;
 }
 
-// (A sender is at its computer: a meal there, if it shows one a moment longer, is its cushion.)
+// (A sender is at its computer: a meal or a workout there, if it shows one a moment longer, is its cushion.)
 export const deskAsset = (scene: HugScene, visual: string) =>
-  scene === 'work' || scene === 'away' ? `desk-work-${visual}` : scene === 'meal' ? 'desk-rest' : `desk-${scene}`;
-/** The hug at the receiver's desk; none at an away pup's, or at a meal. */
+  scene === 'work' || scene === 'away' ? `desk-work-${visual}` : busy(scene) ? 'desk-rest' : `desk-${scene}`;
+/** The hug at the receiver's desk; none at an away pup's, or at a meal or a workout. */
 export const visitAsset = (scene: HugScene, blanket: BlanketStyle) =>
-  scene === 'away' || scene === 'meal' ? undefined : scene === 'rest' ? `hug-visit-rest-${blanket}` : `hug-visit-${scene}`;
+  scene === 'away' || busy(scene) ? undefined : scene === 'rest' ? `hug-visit-rest-${blanket}` : `hug-visit-${scene}`;
 
 export function hugSkins(target: 'self' | 'partner', self: PetSkin, partner: PetSkin) {
   return target === 'self' ? { receiver: self, sender: partner } : { receiver: partner, sender: self };
@@ -78,10 +80,13 @@ export function framePoint(side: 'self' | 'partner', [fx, fy]: readonly [number,
 export const hugRoom = (partnerScale: number) => Math.ceil(layout.overhang * FRAME_TO_CSS * partnerScale);
 
 export const seatOf = (scene: HugScene, visual: string) =>
-  layout.seats[(scene === 'work' || scene === 'away' ? `work-${visual}` : scene === 'meal' ? 'rest' : scene) as keyof typeof layout.seats] as [number, number];
-/** Where the visitor stops: at the receiver's right to hug it (or beside its table), or at an away pup's empty chair. */
+  layout.seats[(scene === 'work' || scene === 'away' ? `work-${visual}` : busy(scene) ? 'rest' : scene) as keyof typeof layout.seats] as [number, number];
+/**
+ * Where the visitor stops: at the receiver's right to hug it (or beside its
+ * table, or a step further from a pup doing jumping jacks), or at an away pup's empty chair.
+ */
 export const visitSpotOf = (scene: HugScene) => scene === 'away' ? seatOf('away', 'code')
-  : layout.visit[(scene === 'rest' ? 'rest-blush' : scene === 'meal' ? 'work' : scene) as keyof typeof layout.visit] as [number, number];
+  : layout.visit[(scene === 'rest' || scene === 'workout' ? 'rest-blush' : scene === 'meal' ? 'work' : scene) as keyof typeof layout.visit] as [number, number];
 
 const FRAMES = layout.walker.frames;
 const [ANCHOR_X, ANCHOR_Y] = layout.walker.anchor;
@@ -95,7 +100,7 @@ export const WALKER = {
 /** How far the walker gets each frame at its everyday size (frame pixels): a trot. */
 const STRIDE = 15;
 /** It comes out from behind its desk, rising over these frames (frame pixels below the floor). */
-const EMERGE: Record<HugScene, readonly number[]> = { work: [92, 64, 36, 14, 4], meeting: [92, 64, 36, 14, 4], rest: [], away: [92, 64, 36, 14, 4], meal: [] };
+const EMERGE: Record<HugScene, readonly number[]> = { work: [92, 64, 36, 14, 4], meeting: [92, 64, 36, 14, 4], rest: [], away: [92, 64, 36, 14, 4], meal: [], workout: [] };
 const TURN = [{ facing: 0, squash: 0.62 }, { facing: 1, squash: 0.62 }, { facing: 1, squash: 1 }];
 
 export interface HugWalk {
@@ -142,7 +147,7 @@ export function planHug(walk: HugWalk, reducedMotion = false): HugPlan {
   const toward: 1 | -1 = mirrored(receiver) ? 1 : -1;
   const stride = STRIDE * FRAME_TO_CSS * (from.scale + to.scale) / 2;
   const steps = Math.max(6, Math.round(Math.abs(to.x - from.x) / stride));
-  const leave = layout.walker.leave[walk.senderScene === 'away' ? 'work' : walk.senderScene === 'meal' ? 'rest' : walk.senderScene];
+  const leave = layout.walker.leave[walk.senderScene === 'away' ? 'work' : busy(walk.senderScene) ? 'rest' : walk.senderScene as 'work' | 'meeting' | 'rest'];
   const leaveFrames = layout.walker.leaveFrames;
   const emerge = EMERGE[walk.senderScene];
   const frames: WalkerFrame[] = [];
@@ -174,8 +179,8 @@ export function planHug(walk: HugWalk, reducedMotion = false): HugPlan {
     stand(facing, 1, { squash: 0.9 });
     stand(facing, 1, { sink: -10 });
   };
-  if (walk.receiverScene === 'meal') {
-    // Facing the pup at its meal (at its right), it hops twice for it, and goes home.
+  if (busy(walk.receiverScene)) {
+    // Facing the pup at its meal or its workout (at its right), it hops twice for it, and goes home.
     if (out !== toward) turn(out);
     stand(toward, 2);
     hop(toward);

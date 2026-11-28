@@ -48,13 +48,14 @@ export function companionStates(
   // (An older version's name for an activity is mapped to today's: an unknown one must never reach the pup.)
   let activity: ActivityKind = payload ? normalizeActivity(payload.category) : 'rest';
   let workVisual: WorkVisual = payload?.workVisual ?? 'web';
-  // Live only: a replay or a stale heartbeat has no sound, and no meal.
+  // Live only: a replay or a stale heartbeat has no sound, no meal and no workout.
   const audio = Boolean(payload?.audio) && !replay;
   const meal = Boolean(payload?.meal) && !replay;
+  const workout = Boolean(payload?.workout) && !meal && !replay;
   if (replay) {
     const lastActivity = replay.items.slice(0, replay.frame + 1).reverse().find(item => item.activity);
     activity = lastActivity?.activity ?? activity;
     workVisual = lastActivity?.workVisual ?? workVisual;
   }
-  return { self: { ...self }, partner: { activity, workVisual, skin, audio, meal }, partnerLive: live };
+  return { self: { ...self }, partner: { activity, workVisual, skin, audio, meal, workout }, partnerLive: live };
 }

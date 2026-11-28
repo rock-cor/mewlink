@@ -234,21 +234,25 @@ def _popping(name, layer, sparkle_y):
             for k, s in enumerate(POP_IN)]
 
 
-# What the pup leaves the desk for: asleep on its cushion, or a meal at its
-# table (meal.py). Its props pop in on their own (the whole cushion), then a
-# poof finds the pup there with them.
+# What the pup leaves the desk for: asleep on its cushion, a meal at its
+# table (meal.py) or a workout on its mat (workout.py). Its props pop in on
+# their own (the whole cushion), then a poof finds the pup there with them.
 def _away_from_desk(state):
     if state == "meal":
         import meal
         pup, table, _ = meal.scene_parts()
         return pup, "front", table, table, None
+    if state == "workout":
+        import workout
+        pup, mat, _ = workout.scene_parts()
+        return pup, "back", mat, mat, None
     return og.dog_of("base_rest"), "back", og.props_of("base_rest"), visit.desk("rest"), og.NOD_BELOW["rest"]
 
 
 def leave_desk(state):
-    """Away to asleep (or eating): the desk shrinks away under a poof, the
-    cushion (or the table) pops in and a second poof finds the pup there,
-    going on into its loop."""
+    """Away to asleep (or eating, or working out): the desk shrinks away under
+    a poof, the cushion (the table, the mat) pops in and a second poof finds the
+    pup there, going on into its loop."""
     frames = [loop_frame(og.N_LOOP - 1)] + [loop_frame(i) for i in range(2)]
     desk = scene(2)
     frames += _shrinking({"front": desk}, _anchor(desk), _centre(desk))
@@ -265,13 +269,14 @@ def leave_desk(state):
 
 
 def back_to_desk(state):
-    """Asleep (or eating) to away: the pup and its cushion (or table) go under
-    a poof, and its desk pops back in with the note on the screen."""
+    """Asleep (or eating, or working out) to away: the pup and its cushion
+    (table, mat) go under a poof, and its desk pops back in with the note on
+    the screen."""
     start = og.loop_end(state)
     frames = [start]
-    side = "back" if state == "rest" else "front"
+    side = "back" if state in og.BACK_PROPS else "front"
     pup, props = start["pet"], start[side]
-    nod_below = og.NOD_BELOW[state]
+    nod_below = og.NOD_BELOW.get(state)
     for sy, lean in ((0.975, 0), (0.955, 3), (1.0, 6)):
         frames.append(og.frame(pet=og._pose_warp(pup, sy=sy, lean=lean, nod_below=nod_below), **{side: props}))
     frames += _shrinking({"pet": pup, side: props}, _anchor(props), _centre(pup))
@@ -283,9 +288,9 @@ def back_to_desk(state):
 
 
 def transition(a, b, visual_a="code", visual_b="code"):
-    if a == "idle" and b in ("rest", "meal"):
+    if a == "idle" and b in ("rest", "meal", "workout"):
         return leave_desk(b)
-    if b == "idle" and a in ("rest", "meal"):
+    if b == "idle" and a in ("rest", "meal", "workout"):
         return back_to_desk(a)
     if a == "idle":
         return step_back(b, visual_b)

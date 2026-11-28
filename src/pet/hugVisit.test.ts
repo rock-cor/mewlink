@@ -23,6 +23,9 @@ describe('a hug in place', () => {
     expect(visitAsset('away', 'mint')).toBeUndefined();
     expect(hugScene('meal')).toBe('meal');
     expect(visitAsset('meal', 'mint')).toBeUndefined();
+    expect(hugScene('workout')).toBe('workout');
+    expect(visitAsset('workout', 'mint')).toBeUndefined();
+    expect(deskAsset('workout', 'code')).toBe('desk-rest');
     expect(deskAsset('work', 'ai')).toBe('desk-work-ai');
     expect(deskAsset('meeting', 'ai')).toBe('desk-meeting');
     expect(visitAsset('work', 'mint')).toBe('hug-visit-work');
@@ -182,6 +185,16 @@ describe('a hug in place', () => {
       expect(plan.host[0]).toBe(plan.host[1]);
       expect(hugPhase(plan, plan.host[0] + 1).hosting).toBe(false);
     }
+  });
+
+  it('does not squeeze a pup at its workout either: it hops for it a step clear of its arms', () => {
+    const plan = planHug(way('self', 'work', 'workout'));
+    const spot = framePoint('partner', visitSpotOf('workout'), geometry);
+    expect(visitSpotOf('workout')[0]).toBeGreaterThan(visitSpotOf('meal')[0]);
+    expect(plan.frames.filter(frame => frame.y > spot.y + 1e-6).length).toBe(2);
+    expect(plan.host[0]).toBe(plan.host[1]);
+    // A pup that sends a hug from its workout (it is at its computer again) gets up from its cushion.
+    expect(planHug(way('self', 'workout', 'work')).frames[0].frame).toBe(layout.walker.leave.rest);
   });
 
   it('keeps room right of TA, so my pup hugging TA from the right is never cut off', () => {

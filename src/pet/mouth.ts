@@ -6,7 +6,7 @@ import layout from './mouth.json';
 // very busy one. The pup keeps its size. The sprite canvas paints the mouth
 // over the artwork's own wherever a frame has it (work, meetings, and the
 // frames of changes between scenes in which it is at its desk); asleep, at a
-// meal or away it has the face of that scene.
+// meal, working out or away it has the face of that scene.
 
 /** A mouth of the strip (public/pets/animations/mouth.png), from 'wide-smile' to 'wide-frown'. */
 export type Mouth = number;

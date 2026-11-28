@@ -8,6 +8,8 @@ describe('state-aware pet interactions', () => {
     expect(deskShown({ displayedActivity: 'idle' })).toBe(true);
     expect(deskShown({ displayedActivity: 'rest' })).toBe(false);
     expect(deskShown({ displayedActivity: 'meal' })).toBe(false);
+    expect(deskShown({ displayedActivity: 'workout' })).toBe(false);
+    expect(deskShown({ displayedActivity: 'idle', transition: { from: 'idle', to: 'workout' } })).toBe(false);
     expect(deskShown({ displayedActivity: 'idle', transition: { from: 'idle', to: 'meal' } })).toBe(false);
     expect(deskShown({ displayedActivity: 'work', transition: { from: 'work', to: 'idle' } })).toBe(true);
     expect(deskShown({ displayedActivity: 'idle', transition: { from: 'idle', to: 'rest' } })).toBe(false);
@@ -28,6 +30,7 @@ describe('state-aware pet interactions', () => {
   it('lands a cup on an away pup’s empty desk', () => {
     expect(gestureFor('water', 'idle')).toBe('water-idle');
     expect(gestureFor('water', 'meal')).toBe('water-meal');
+    expect(gestureFor('water', 'workout')).toBe('water-workout');
   });
 
   it('keeps a received cup for fifteen minutes', () => {
