@@ -36,22 +36,17 @@ export interface LiveTyping {
   nudge(): void;
 }
 
-/** The 250 ms timer comes a little early as often as late: its turn counts from this much before the window's end. */
-const TIMER_SLACK_MS = 50;
-
 /**
- * This device's input as pulses: at most one for each 250 ms window, when it
- * had input, a changed activity, or a nudge. A window is sent by the timer
- * when it is over, or by the first input after that, whichever comes first.
- * While the pets' window is out of sight (another desktop, a full-screen app)
- * the system runs its timers once a second or less, and on the timer alone
- * the partner saw paws that moved in fits; input still arrives from the
- * native monitor as it happens. The first key after a quiet spell goes at
- * once, too.
+ * This device's input as pulses: one for each 250 ms tick of its timer that
+ * had input, a changed activity, or a nudge. Pulses leave only on the timer,
+ * never because of a key press: when a pulse is sent must not say when a key
+ * was pressed (the network, and the Worker, see that). While the pets' window
+ * is out of sight the system could slow the timer, and the partner's paws
+ * would move in fits; the window asks it not to (tauri.conf.json
+ * backgroundThrottling).
  */
 export class PulseSender {
   private readonly counter = new WindowCounter();
-  private sentAt = Number.NEGATIVE_INFINITY;
   private sentActivity = -1;
   private sentVisual = -1;
   private nudgePending = false;
@@ -59,21 +54,17 @@ export class PulseSender {
   constructor(
     private readonly channel: Pick<LiveChannel, 'canSend' | 'send'>,
     private readonly shown: () => { activity: ActivityKind; workVisual: WorkVisual },
-    private readonly now: () => number = Date.now,
   ) {}
 
+  /** Counts input for the next pulse; sends nothing. */
   input(previous: InputSignal, current: InputSignal) {
-    if (!this.channel.canSend) return;
-    this.counter.add(previous, current);
-    if (this.now() - this.sentAt >= WINDOW_MS) this.flush();
+    if (this.channel.canSend) this.counter.add(previous, current);
   }
 
   nudge() { if (this.channel.canSend) this.nudgePending = true; }
 
-  /** The timer's turn, every 250 ms when the system lets it. */
-  tick() {
-    if (this.now() - this.sentAt >= WINDOW_MS - TIMER_SLACK_MS) this.flush();
-  }
+  /** The timer's turn, every 250 ms: sends what came in since the last one, if anything. */
+  tick() { this.flush(); }
 
   private flush() {
     const counts = this.counter.take();
@@ -83,7 +74,6 @@ export class PulseSender {
     const visual = encodeVisual(workVisual);
     const nudge = this.nudgePending;
     if (!counts.keyboard && !counts.pointer && !counts.clicks && !nudge && activity === this.sentActivity && visual === this.sentVisual) return;
-    this.sentAt = this.now();
     this.nudgePending = false;
     void this.channel.send({ ...counts, activity, visual, nudge }).then(sent => {
       if (sent) { this.sentActivity = activity; this.sentVisual = visual; }
