@@ -5,6 +5,11 @@ import { compareVersions } from './services/update';
 // it, under the version's title. Keep each to a sentence that fits two short
 // lines; every release from 0.3.31 on needs one (src/whatsNew.test.ts).
 export const WHATS_NEW: Record<string, Record<Language, string>> = {
+  '0.3.50': {
+    zh: '修复 TA 打字动作卡顿；白天离开一会儿，小狗会做开合跳',
+    'zh-Hant': '修復 TA 打字動作卡頓；白天離開一會兒，小狗會做開合跳',
+    en: 'Smoother partner typing; step away during the day and your pup does jumping jacks.',
+  },
   '0.3.49': {
     zh: '忙碌写在小狗嘴角，体型不再变化；回放条随悬停菜单显示',
     'zh-Hant': '忙碌寫在小狗嘴角，體型不再變化；回放列隨懸停選單顯示',
